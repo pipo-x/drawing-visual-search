@@ -3,6 +3,11 @@
 Box one thing on a construction drawing and find the other things that look like it, on every sheet you loaded.
 It is a local browser app built on [SAM 3](https://github.com/facebookresearch/sam3) plus a small trained checker.
 
+![The app's Check screen: nine double doors ticked under "Looks the same", two pictures under "Not sure", 80 left out](docs/app_check_screen.png)
+<sub>The Check screen after one double door was boxed on a U.S. Army standard design (School Age Center, sheet
+A-102). The boxes are a saved SAM 3 search loaded into the app; no search was run for this picture. It shows the
+first sort, before any ticking, on one sheet; it says nothing about how often the groups are right (see Results).</sub>
+
 **This was an exploratory project.** The point was to see how SAM 3 performs on construction drawings. What I found,
 with the numbers and what failed, is in [FINDINGS.md](FINDINGS.md). Finding symbols can be done with much smaller
 models than SAM 3. I will do that later and publish it as a separate repository.
@@ -71,6 +76,11 @@ F1 by drawing set, three examples:
 | Electrical, school project | 187 | 0.299 | 0.602 | 0.742 |
 | Electrical, second drawing | 218 | 0.609 | 0.522 | 0.608 |
 | P&ID (synthetic) | 212 | 0.226 | 0.647 | 0.790 |
+
+![Bar charts: F1 by drawing set for SAM 3 alone and with each pair network, and the share of symbols whose right name ranks first](docs/results_by_set.png)
+<sub>The two tables above as bars (TEST half, three examples). Blue is the pair network the app uses, orange the
+one trained on none of these sets, grey SAM 3's own scores. On the second electrical drawing neither network beats
+SAM 3 alone. One run each; no error bars.</sub>
 
 **3. What the app's three groups hold** (18 November 2026). 138 single-type searches on the other half of the same
 benchmark (the half used for choices, not the held-out one), 830 symbols to find, original SAM 3 boxes with score 0.30 or more (24,413 boxes), sorted by the pair
@@ -188,6 +198,13 @@ Settings. In one test a 48-page search took 17 s on one L40S against 160 s on th
 
 ## How it works
 
+![Four panels and three rows of thumbnails: the boxed double door, one search page, SAM 3's 91 boxes coloured by group, and the 9 ticked marks](docs/how_it_works.png)
+<sub>One search, step by step, on the U.S. Army sheet `examples/usace_sac_small.pdf`: the example, one search page,
+the 91 boxes SAM 3 kept, sorted by the pair network, and the marks the app ticks first (9, all on double doors). SAM
+3 had boxed 41 of the sheet's 43 doors, but the example is a double door, so the single doors land in "Looks
+different". The SAM 3 boxes come from a saved run that read the sheet at full size (the app would first shrink it so
+the example is about 80 px); the sort is the app's own code. One sheet, one example: not a measurement.</sub>
+
 - **The search page.** SAM 3 takes an example box only on the picture it is reading. So the example is cut out and
   pasted in a white strip on top of every 1,008 px page, a piece of the sheet goes below, and SAM 3 is asked "find
   more like this box". Boxes under the strip are kept. This is why an example from one sheet can search another.
@@ -213,7 +230,9 @@ Settings. In one test a 48-page search took 17 s on one L40S against 160 s on th
 | `pairnet/build_cache.py`, `pairnet/train.py` | How the weights were made. The datasets are not included. |
 | `eval/` | The benchmark run and the scorers behind the tables above. The benchmark is not included. |
 | `tests/` | Two checks that need no model. |
-| `examples/` | One public sheet to try. |
+| `examples/` | Two public sheets: the one to try, and the one the pictures are made from. |
+| `scripts/make_figures.py`, `scripts/screenshot_app.py` | Rebuild the pictures in `docs/` from `docs/figure_data/` (a saved SAM 3 search, the sheet's door answer key, the numbers of the charts). No SAM 3 run. The screenshot needs Playwright. |
+| `docs/` | The pictures in this README and the data they are drawn from. |
 | `FINDINGS.md` | What SAM 3 does and does not do on drawings, with dates. |
 
 **Reproducing the tables.** `eval/bench.py` describes the benchmark layout. With a benchmark in that layout:
@@ -257,6 +276,11 @@ either file.
   Control Point standard design, sheet EL101, from the
   [USACE Centers of Standardization](https://mrsi.erdc.dren.mil/content/cos/). A US federal standard design, published
   openly; the sheet carries no copyright or distribution notice.
+- **The sheet in the pictures** `examples/usace_sac_small.pdf`: U.S. Army Corps of Engineers, Centers of
+  Standardization, School Age Center (small) standard design, September 2022, sheet A-102 overall floor plan, cropped
+  (title block off). A US federal standard design, published openly; no copyright or distribution notice. Its door
+  answer key (`docs/figure_data/usace_sac_small_truth.json`, 43 doors) was made for a separate door-counting project
+  and checked by eye.
 
 ## Limits and what is next
 
