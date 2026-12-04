@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Takeoff</title>
+<style>
+  /* A takeoff is a tally and a marked-up drawing: the drawing fills the screen, the tally floats beside it.
+     Quiet neutral surfaces; the only strong colours are the yellow of the main action and the highlighter of each
+     counted item. System font, nothing fetched from the net. Light and dark share every rule through these tokens. */
+  :root {
+    --bg:#f3f3f5; --surface:#ffffff; --surface-2:#f7f7f9; --hover:#f1f1f4; --border:#e6e6ea; --border-2:#d5d5dc; --text:#1c1c21; --muted:#6e6e7a; --faint:#a3a3ae;
+    --accent:#fcd535; --accent-h:#f3c623; --accent-ink:#1c1c21; --danger:#d92d20; --sheet-shadow:rgba(20,20,30,.16);
+    --shadow:0 1px 2px rgba(18,18,28,.05), 0 8px 24px rgba(18,18,28,.08); --shadow-lg:0 2px 6px rgba(18,18,28,.06), 0 20px 50px rgba(18,18,28,.18);
+    --r:10px; --r-lg:14px; --panel:316px; --gap:12px; --left:calc(var(--panel) + var(--gap) * 2);
+    --f:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  [data-theme="dark"] {
+    --bg:#151517; --surface:#212124; --surface-2:#29292d; --hover:#2d2d32; --border:#333339; --border-2:#46464e; --text:#f1f1f3; --muted:#a2a2ad; --faint:#70707a;
+    --danger:#f97066; --sheet-shadow:rgba(0,0,0,.55);
+    --shadow:0 1px 2px rgba(0,0,0,.35), 0 8px 24px rgba(0,0,0,.35); --shadow-lg:0 2px 6px rgba(0,0,0,.4), 0 20px 50px rgba(0,0,0,.55);
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:13.5px/1.45 var(--f); color:var(--text); background:var(--bg); overflow:hidden; -webkit-font-smoothing:antialiased; }
+  body.shut { --left:0px; }
+  button, input, select { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  svg { display:block; flex:none; }
+  :focus-visible { outline:2px solid var(--accent-h); outline-offset:2px; }
+  .muted { color:var(--muted); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; height:34px; padding:0 13px; border-radius:var(--r); border:1px solid var(--border-2); background:var(--surface); font-weight:550; white-space:nowrap; transition:background .12s, border-color .12s; }
+  .btn:hover:not(:disabled) { background:var(--hover); } .btn:disabled { opacity:.45; cursor:default; }
+  .btn.pri { background:var(--accent); border-color:var(--accent-h); color:var(--accent-ink); font-weight:650; }
+  .btn.pri:hover:not(:disabled) { background:var(--accent-h); }
+  .btn.ghost { border-color:transparent; background:transparent; } .btn.ghost:hover:not(:disabled) { background:var(--hover); }
+  .btn.sm { height:28px; padding:0 10px; font-size:12.5px; border-radius:8px; }
+  .ib { width:30px; height:30px; display:grid; place-items:center; border:none; background:transparent; border-radius:8px; color:var(--muted); padding:0; transition:background .12s, color .12s; }
+  .ib:hover:not(:disabled) { background:var(--hover); color:var(--text); } .ib:disabled { opacity:.35; cursor:default; }
+  .sw { width:12px; height:12px; border-radius:4px; background:var(--hl); flex:none; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+  .float { background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow); }
+
+  /* ---------- the drawing fills the window ---------- */
+  #stage { position:fixed; inset:0; }
+  canvas#cv { position:absolute; inset:0; width:100%; height:100%; display:block; }
+
+  /* ---------- the tally: a floating panel that slides away ---------- */
+  #panel { position:fixed; left:var(--gap); top:var(--gap); bottom:var(--gap); width:var(--panel); z-index:20; border-radius:var(--r-lg); display:flex; flex-direction:column; overflow:hidden; transition:transform .22s ease; }
+  body.shut #panel { transform:translateX(calc(-100% - var(--gap) * 2)); }
+  #panel header { display:flex; align-items:center; gap:10px; padding:14px 12px 12px 16px; }
+  .logo { width:28px; height:28px; border-radius:8px; background:var(--accent); color:var(--accent-ink); display:grid; place-items:center; }
+  #panel h1 { font-size:16px; font-weight:650; letter-spacing:-.01em; margin:0; flex:1; }
+  .pad { padding:0 12px; }
+  #newItem { width:100%; height:40px; font-size:14px; }
+  #drawRow { display:flex; align-items:center; gap:8px; margin:10px 12px 0; padding:8px 6px 8px 10px; border-radius:var(--r); background:var(--surface-2); color:var(--muted); font-size:13px; }
+  #drawRow span { flex:1; }
+  .lab { display:flex; align-items:baseline; padding:16px 16px 6px; font-size:12.5px; font-weight:600; color:var(--muted); } .lab span { margin-left:auto; font-weight:400; }
+  #items { flex:1; overflow-y:auto; padding:0 8px 8px; }
+  .it { padding:9px 8px 9px 10px; border-radius:var(--r); cursor:pointer; border:1px solid transparent; margin-bottom:2px; }
+  .it:hover { background:var(--hover); } .it.sel { background:var(--surface-2); border-color:var(--border); }
+  .it .top { display:flex; align-items:center; gap:9px; }
+  .it .name { flex:1; min-width:0; font-size:14px; font-weight:550; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .it .name input { width:100%; height:26px; border:1px solid var(--border-2); border-radius:6px; padding:0 6px; background:var(--surface); font-size:14px; }
+  .it .n { font-size:15px; font-weight:650; font-variant-numeric:tabular-nums; } .it .n.maybe { color:var(--faint); }
+  .it .sub { display:flex; align-items:center; gap:8px; margin:3px 0 0 21px; font-size:12.5px; color:var(--muted); min-height:20px; }
+  .it .sub .btn { margin-left:auto; }
+  .it .line { height:3px; border-radius:2px; background:var(--border); margin:7px 0 2px 21px; overflow:hidden; } .it .line i { display:block; height:100%; background:var(--accent-h); border-radius:2px; transition:width .4s; }
+  .it .acts { display:flex; gap:2px; margin:6px 0 0 15px; }
+  .it .acts .ib { width:28px; height:28px; } .it .acts .ib.warn { color:var(--danger); }
+  #blank { padding:10px 10px 0; color:var(--muted); line-height:1.5; }
+  #panel footer { border-top:1px solid var(--border); padding:10px 10px 10px 12px; display:flex; align-items:center; gap:6px; }
+  #panel footer .btn { flex:1; }
+
+  /* ---------- floating controls over the drawing ---------- */
+  #show { position:fixed; left:var(--gap); top:var(--gap); z-index:19; width:38px; height:38px; border-radius:var(--r); display:none; color:var(--text); }
+  body.shut #show { display:grid; }
+  .centre { position:fixed; left:calc(50% + var(--left) / 2); transform:translateX(-50%); transition:left .22s ease; }
+  #pager { bottom:16px; z-index:15; display:none; align-items:center; border-radius:999px; padding:4px; gap:2px; }
+  #pager.on { display:flex; }
+  #pgName { height:30px; padding:0 12px; border:none; background:transparent; border-radius:999px; display:flex; align-items:center; gap:8px; max-width:42vw; font-weight:550; }
+  #pgName:hover { background:var(--hover); } #pgName span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #pgName em { font-style:normal; color:var(--muted); font-weight:400; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #pager .ib { border-radius:999px; }
+  #zoom { position:fixed; right:16px; bottom:16px; z-index:15; display:none; align-items:center; border-radius:999px; padding:4px; }
+  #zoom.on { display:flex; } #zoom .ib { border-radius:999px; } #zoomV { width:46px; text-align:center; font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  #banner { top:16px; z-index:16; background:#1c1c21; color:#fff; padding:6px 6px 6px 16px; border-radius:999px; font-size:13.5px; display:none; align-items:center; gap:12px; white-space:nowrap; box-shadow:var(--shadow-lg); }
+  #banner.on { display:flex; } #banner .btn { height:28px; border-color:rgba(255,255,255,.28); background:transparent; color:#fff; border-radius:999px; } #banner .btn:hover { background:rgba(255,255,255,.14); }
+  #banner b { background:var(--hl); color:#1c1c21; padding:1px 7px; border-radius:6px; font-weight:600; }
+  #backCk { top:16px; z-index:17; display:none; height:36px; border-radius:999px; box-shadow:var(--shadow-lg); }
+  .pop { position:fixed; z-index:30; border-radius:var(--r-lg); box-shadow:var(--shadow-lg); display:none; background:var(--surface); border:1px solid var(--border); }
+  .pop.on { display:block; }
+  #sheetPop { bottom:64px; width:min(420px, 90vw); max-height:60vh; overflow-y:auto; padding:6px; }
+  .sh { display:flex; align-items:center; gap:10px; padding:6px 6px 6px 8px; border-radius:var(--r); cursor:pointer; }
+  .sh:hover { background:var(--hover); } .sh.cur { background:var(--surface-2); }
+  .sh img { width:52px; height:38px; object-fit:contain; border:1px solid var(--border); border-radius:5px; background:#fff; flex:none; }
+  .sh .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:550; } .sh .nm small { display:block; font-weight:400; color:var(--muted); font-size:12px; }
+  #sheetPop .foot { padding:6px 2px 2px; border-top:1px solid var(--border); margin-top:6px; }
+  #namer { width:300px; padding:12px; }
+  .field { width:100%; height:38px; border:1px solid var(--border-2); border-radius:var(--r); padding:0 11px; background:var(--surface); font-size:14px; }
+  .field:focus { outline:none; border-color:var(--accent-h); box-shadow:0 0 0 3px rgba(252,213,53,.35); }
+  #nmEst { margin:8px 2px 10px; font-size:12.5px; color:var(--muted); min-height:18px; } #namer .row { display:flex; gap:8px; } #namer .pri { flex:1; height:36px; }
+  #markPop { padding:6px 6px 6px 12px; display:none; align-items:center; gap:10px; white-space:nowrap; font-weight:550; } #markPop.on { display:flex; }
+  #gearPop { left:calc(var(--gap) + 8px); bottom:64px; width:300px; padding:14px; }
+  #gearPop h4 { margin:0 0 10px; font-size:14px; font-weight:650; } #gearPop label { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:9px 0; }
+  #gearPop select { max-width:168px; }
+  #gearPop select, #gearPop input[type=number] { height:30px; border:1px solid var(--border-2); border-radius:8px; padding:0 8px; background:var(--surface); }
+  #gearPop hr { border:none; border-top:1px solid var(--border); margin:12px 0; }
+  .seg { display:inline-flex; background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:2px; }
+  .seg button { border:none; background:transparent; height:26px; padding:0 12px; border-radius:7px; font-size:12.5px; color:var(--muted); }
+  .seg button.on { background:var(--surface); color:var(--text); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.12); }
+  #empty { position:fixed; top:0; bottom:0; right:0; left:var(--left); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; text-align:center; z-index:2; transition:left .22s ease; }
+  #empty .big { width:64px; height:64px; border-radius:18px; background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow); display:grid; place-items:center; color:var(--muted); margin-bottom:10px; }
+  #empty b { font-size:20px; font-weight:650; letter-spacing:-.01em; } #empty .btn { margin-top:14px; height:40px; padding:0 18px; font-size:14px; }
+  #busy { position:fixed; top:0; bottom:0; right:0; left:var(--left); display:none; align-items:center; justify-content:center; z-index:5; color:var(--muted); } #busy.on { display:flex; } #busy span { padding:8px 14px; border-radius:999px; }
+
+  /* ---------- checking a count, and the quantities ---------- */
+  .over { position:fixed; top:0; bottom:0; right:0; left:var(--left); z-index:18; background:var(--bg); overflow-y:auto; display:none; transition:left .22s ease; } .over.on { display:block; }
+  .ohead { position:sticky; top:0; z-index:2; background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(10px); padding:16px 24px; display:flex; align-items:center; gap:14px; border-bottom:1px solid var(--border); }
+  .ohead h2 { font-size:19px; font-weight:650; letter-spacing:-.01em; margin:0; display:flex; align-items:center; gap:9px; } .ohead p { margin:2px 0 0; color:var(--muted); } .ohead .sp { flex:1; }
+  .ohead .sw { width:14px; height:14px; }
+  .obody { padding:8px 24px 70px; max-width:1240px; }
+  .grp-h { margin:20px 2px 8px; display:flex; align-items:baseline; gap:10px; font-size:14.5px; font-weight:650; } .grp-h span { font-weight:400; color:var(--muted); font-size:13px; } .grp-h .btn { margin-left:auto; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); }
+  .grp { display:flex; gap:16px; align-items:flex-start; padding:14px; border-bottom:1px solid var(--border); } .grp:last-child { border-bottom:none; }
+  .tog { flex:none; width:128px; display:flex; align-items:center; gap:9px; border:none; background:transparent; padding:6px; border-radius:var(--r); text-align:left; }
+  .tog:hover { background:var(--hover); }
+  .tog i { width:20px; height:20px; border-radius:6px; border:1.5px solid var(--border-2); display:grid; place-items:center; color:transparent; flex:none; background:var(--surface); }
+  .tog.on i { background:var(--hl); border-color:var(--hd); color:#1c1c21; } .tog.some i { background:var(--surface); border-color:var(--hd); } .tog.some i::after { content:""; width:9px; height:2.5px; border-radius:2px; background:var(--hd); }
+  .tog span { font-weight:600; font-variant-numeric:tabular-nums; } .tog small { display:block; font-weight:400; color:var(--muted); font-size:12px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, var(--T)); gap:8px; flex:1; min-width:0; --T:78px; user-select:none; }
+  .t { width:var(--T); height:var(--T); display:block; position:relative; cursor:pointer; border-radius:8px; background-color:#fff; box-shadow:0 0 0 1px var(--border-2); overflow:hidden; transition:transform .08s;
+       background-image:var(--atlas); background-size:calc(var(--cols) * var(--T)) calc(var(--rows) * var(--T)); background-position:calc(var(--c) * var(--T) * -1) calc(var(--r) * var(--T) * -1); }
+  .t:hover { transform:scale(1.04); z-index:1; }
+  .t::before { content:""; position:absolute; inset:0; background:var(--surface); opacity:.5; }                    /* not counted: faded */
+  .t.on::before { background:var(--hl); opacity:1; mix-blend-mode:multiply; }                                   /* counted: highlighted, like on paper */
+  .t.on { box-shadow:0 0 0 2px var(--hd); }
+  .t b { position:absolute; left:3px; bottom:3px; font-size:10px; font-weight:600; color:#55555f; background:rgba(255,255,255,.9); padding:0 4px; border-radius:4px; line-height:1.5; }
+  .t.pk { cursor:default; box-shadow:0 0 0 1px var(--border-2); } .t.pk::before { display:none; } .t.pk:hover { transform:none; }
+  .ohead .t { --T:52px; flex:none; }
+  #peek { position:fixed; z-index:40; display:none; padding:6px; pointer-events:none; font-size:12.5px; width:272px; border-radius:var(--r-lg); background:var(--surface); border:1px solid var(--border); box-shadow:var(--shadow-lg); }
+  #peek img { width:258px; height:258px; display:block; background:#fff; border-radius:9px; } #peekTxt { padding:6px 4px 2px; color:var(--muted); }
+  table.q { border-collapse:collapse; width:100%; } table.q th, table.q td { padding:11px 14px; text-align:right; font-variant-numeric:tabular-nums; border-bottom:1px solid var(--border); }
+  table.q tr:last-child td { border-bottom:none; } table.q th { font-weight:500; color:var(--muted); font-size:12.5px; white-space:nowrap; }
+  table.q td:first-child, table.q th:first-child { text-align:left; } table.q td:first-child div { display:flex; align-items:center; gap:9px; font-weight:550; }
+  table.q td.tot { font-weight:650; font-size:15px; } table.q td.z { color:var(--faint); }
+  #expOut { margin-top:14px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; color:var(--muted); } #expOut a { text-decoration:none; color:var(--text); }
+
+  /* ---------- adding drawings ---------- */
+  #modal { position:fixed; inset:0; background:rgba(15,15,20,.42); display:none; align-items:center; justify-content:center; z-index:50; } #modal.on { display:flex; }
+  #modal .box { background:var(--surface); border:1px solid var(--border); width:min(700px, 94vw); max-height:84vh; padding:18px; display:flex; flex-direction:column; gap:10px; border-radius:18px; box-shadow:var(--shadow-lg); }
+  #modal h3 { font-size:17px; font-weight:650; margin:0; flex:1; } #modal .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  #modal .field { height:34px; font-size:13px; flex:1; min-width:200px; }
+  #files { overflow-y:auto; border:1px solid var(--border); border-radius:var(--r); flex:1; min-height:240px; padding:4px; }
+  #files div { padding:7px 10px; cursor:pointer; border-radius:8px; display:flex; align-items:center; gap:9px; } #files div:hover { background:var(--hover); }
+  #files div span.g { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #files div small { color:var(--muted); } #files svg { color:var(--muted); }
+  #files div.pick { background:color-mix(in srgb, var(--accent) 26%, var(--surface)); } #files div.pick svg { color:var(--text); }
+  #pagesStep div { display:flex; gap:8px; align-items:center; padding:5px 2px; } #pagesStep .field { width:150px; flex:none; min-width:0; }
+  #drop { position:fixed; inset:0; z-index:70; display:none; padding:18px; background:color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter:blur(3px); } #drop.on { display:block; }
+  #drop > div { height:100%; border:2px dashed var(--accent-h); border-radius:22px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; pointer-events:none; } #drop b { font-size:20px; font-weight:650; }
+  #tip { position:fixed; pointer-events:none; background:#1c1c21; color:#fff; font-size:12px; padding:4px 9px; border-radius:7px; display:none; z-index:60; }
+  @media (prefers-reduced-motion: reduce) { #panel, .centre, .over, #empty, .t { transition:none; } }
+</style>
+</head>
+<body>
+<main id="stage"><canvas id="cv"></canvas></main>
+
+<aside id="panel" class="float">
+  <header><div class="logo" data-ic="tally" data-s="17"></div><h1>Takeoff</h1><button class="ib" id="hide" title="Hide the list ( \ )" aria-label="Hide the list" data-ic="panel" data-s="18"></button></header>
+  <div class="pad"><button class="btn pri" id="newItem" disabled data-ic="plus" data-s="17">Count a symbol</button></div>
+  <div id="drawRow"><span id="drawTxt" title="Show the sheets" style="cursor:pointer">No drawings yet</span><button class="btn sm" id="addMore2" data-ic="plus" data-s="14">Add drawings</button></div>
+  <div class="lab">Items<span id="foot"></span></div>
+  <div id="items"></div>
+  <footer><button class="btn" id="qtyBtn" disabled data-ic="table" data-s="16">Quantities</button><button class="ib" id="gear" title="Settings" aria-label="Settings" data-ic="sliders" data-s="18"></button></footer>
+</aside>
+
+<button class="ib float" id="show" title="Show the list ( \ )" aria-label="Show the list" data-ic="panel" data-s="18"></button>
+<div class="centre" id="banner"><span id="banText"></span><button class="btn sm" id="banNo">Cancel</button></div>
+<button class="btn pri centre" id="backCk"></button>
+<div id="empty"><div class="big" data-ic="sheets" data-s="30"></div><b>Add your drawings</b><div class="muted">Drop PDF sheets or images anywhere, or browse for them. They stay on this computer.</div><button class="btn pri" id="addFirst" data-ic="plus" data-s="16">Add drawings</button></div>
+<div id="busy"><span class="float">Opening the sheet</span></div>
+<div class="centre float" id="pager"><button class="ib" id="pgPrev" title="Previous sheet" data-ic="chevL" data-s="18"></button><button id="pgName"></button><button class="ib" id="pgNext" title="Next sheet" data-ic="chevR" data-s="18"></button></div>
+<div class="float" id="zoom"><button class="ib" id="zOut" title="Zoom out" data-ic="minus" data-s="16"></button><span id="zoomV"></span><button class="ib" id="zIn" title="Zoom in" data-ic="plus" data-s="16"></button><button class="ib" id="zFit" title="Fit the sheet ( F )" data-ic="fit" data-s="16"></button></div>
+<div class="pop centre" id="sheetPop"></div>
+<div class="pop" id="namer"><input class="field" id="nm" type="text" placeholder="Name it, for example Duplex outlet" autocomplete="off"><div id="nmEst"></div><div class="row"><button class="btn pri" id="nmGo">Count it</button><button class="btn ghost" id="nmTight" title="Shrink the box onto the drawn lines">Tighten box</button></div></div>
+<div class="pop" id="markPop"></div>
+<div class="pop" id="gearPop">
+  <h4>Settings</h4>
+  <label>Look <span class="seg" id="sTheme"><button data-t="light">Light</button><button data-t="dark">Dark</button></span></label>
+  <hr>
+  <label title="This computer: nothing leaves it. Rented GPU: the search runs on a cloud GPU you have set up yourself (see the README); the pages of the sheets are sent there for the search.">Run the search on <select id="sWhere"><option value="local">This computer</option><option value="remote">Rented GPU (set up separately)</option></select></label>
+  <label>Model <select id="sWeights"></select></label>
+  <label>Size the sheet is searched at <select id="sScale"><option value="auto">Automatic</option><option value="1">Full</option><option value="0.75">75%</option><option value="0.5">50%</option><option value="0.35">35%</option></select></label>
+  <label title="Boxes the search scores below this are dropped before you see them">Lowest search score kept <input type="number" id="sKeep" min="0.05" max="0.95" step="0.05" style="width:66px"></label>
+  <label title="About a quarter faster. On public test sheets the same symbols were found."><span><input type="checkbox" id="sHalf"> 16-bit numbers, faster</span></label>
+  <label title="Each sheet is read once and the reading is kept (2.6 MB a page). Later symbols on the same sheets take about a quarter of the time, with more look-alikes to throw away when checking."><span><input type="checkbox" id="sOnce"> Read each sheet once, reuse it</span></label>
+  <hr>
+  <button class="btn sm" id="sNew" style="width:100%">Start a new takeoff</button>
+</div>
+<section class="over" id="check"></section>
+<section class="over" id="quant"></section>
+
+<div id="modal"><div class="box"><div class="row"><h3>Add drawings</h3><button class="ib" id="mClose" aria-label="Close" data-ic="x" data-s="18"></button></div>
+  <div class="row"><button class="btn sm" id="up" data-ic="up" data-s="14">Up</button><input class="field" type="text" id="path"><button class="btn sm" id="goDir">Go</button></div>
+  <div class="row"><button class="btn sm ghost q" data-d="">Home</button><button class="btn sm ghost q" data-d="Desktop">Desktop</button><button class="btn sm ghost q" data-d="Downloads">Downloads</button><button class="btn sm ghost q" data-d="Documents">Documents</button><span style="flex:1"></span><button class="btn sm ghost" id="selAll">Select all here</button><button class="btn sm ghost" id="upBtn" data-ic="upload" data-s="14">Upload</button><input type="file" id="upFile" multiple style="display:none" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp"></div>
+  <div id="files"></div>
+  <div id="pagesStep" style="display:none"></div>
+  <div class="row"><span class="muted" id="selNote" style="flex:1">Click the files you want.</span><button class="btn pri" id="addSel" disabled>Add</button></div></div></div>
+<div id="drop"><div><span data-ic="upload" data-s="30"></span><b>Drop your drawings here</b><span class="muted">PDF sheets or images</span></div></div>
+<div id="tip"></div><div id="peek"><img alt=""><div id="peekTxt"></div></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = n => Number(n).toLocaleString('en-US');
+const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
+/* line icons, drawn here so nothing is fetched */
+const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  chevL: '<path d="M15 6l-6 6 6 6"/>', chevR: '<path d="M9 6l6 6-6 6"/>', up: '<path d="M12 19V6M6 12l6-6 6 6"/>', back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>', sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M3 15h18M10 4v16"/>', sheets: '<path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5"/>',
+  tally: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3 16L21 8"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  list: '<path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7"/>', hand: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', pencil: '<path d="M4 20l4-1L19 8l-3-3L5 16l-1 4z"/>',
+  trash: '<path d="M4 7h16M9 7V5h6v2M7 7l1 12h8l1-12"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2.5"/>', redo: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
+  folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>', file: '<path d="M7 3h7l5 5v13H7V3z"/><path d="M14 3v5h5"/>',
+  download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', upload: '<path d="M12 20V9M7 13l5-5 5 5M5 4h14"/>',
+};
+const ic = (n, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+document.querySelectorAll('[data-ic]').forEach(el => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic, +el.dataset.s || 16)));
+/* highlighter colours: [the marker, a darker tone for outlines and ticks] */
+const HL = [['#ffe566', '#a88a00'], ['#8ee8a4', '#1f8a4a'], ['#ffa6d5', '#c02680'], ['#ffc27a', '#c06400'], ['#9bd4ff', '#1f6fc0'], ['#cdb8ff', '#6a44cc'], ['#8ae8e0', '#128a84'], ['#d4ee6a', '#688a00']];
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const SAME = 0.98;                    // found symbols at least this much like the boxed one are ticked for you (public test sheets: about 9 in 10 of them were right)
+const P = {sheets: [], items: [], settings: {where: 'local', weights: 'original', scale: 'auto', keep: 0.3, half: true, once: false}};
+const UI = {cur: -1, sel: null, mode: 'idle', draft: null, hand: null, view: {s: 1, ox: 0, oy: 0}, check: null, showDiff: false, pan: null, drag: null, editing: null, space: false};
+const REVS = new Map(), IMGS = new Map();
+const api = async (path, body) => {
+  const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j;
+};
+const loadImg = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('picture failed to load')); i.src = url; });
+function showTip(e, text) { const t = $('#tip'); t.textContent = text; t.style.display = 'block'; t.style.left = e.clientX + 14 + 'px'; t.style.top = e.clientY + 14 + 'px'; }
+const hideTip = () => { $('#tip').style.display = 'none'; };
+const closePops = () => document.querySelectorAll('.pop.on').forEach(p => { if (p.id !== 'namer') p.classList.remove('on'); });
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const LEFT = () => document.body.classList.contains('shut') ? 0 : 340;     // the list covers this much of the drawing area
+
+/* ---------- the takeoff is kept on this computer (one file in the work folder), so it is still there tomorrow ---------- */
+const SCRATCH = new URLSearchParams(location.search).has('scratch');   // a test tab: nothing is read from or written to the saved takeoff
+let saveT = null;
+function save() {
+  if (SCRATCH) return;
+  clearTimeout(saveT);
+  saveT = setTimeout(() => api('/api/project', {sheets: P.sheets.filter(s => s.state !== 'error').map(s => ({path: s.path, page: s.page, display: s.display || null})), cur: UI.cur, settings: P.settings,
+    items: P.items.map(it => ({id: it.id, name: it.name, color: it.color, pick: it.pick, job: it.job, status: it.status, confirmed: !!it.confirmed, manual: it.manual, err: it.err || null}))}).catch(() => {}), 400);
+}
+const ready = () => P.sheets.filter(s => s.state === 'ready');
+const curSheet = () => { const s = P.sheets[UI.cur]; return s && s.state === 'ready' ? s : null; };
+const label = s => (s.display || s.name).replace(/^[0-9a-f]{12}_/, '').replace(/\.(pdf|png|jpe?g|tiff?|bmp)$/i, '') + (s.pages > 1 ? ', page ' + s.page : '');   // a dropped file is stored under a prefixed name: show its own
+const item = id => P.items.find(it => it.id === id);
+
+/* ---------- counts ---------- */
+function marks(it, sid) {             // the counted marks of an item on one sheet: [{box, i (index among the found ones, or -1), m (index among the hand-made ones)}]
+  const out = [], R = REVS.get(it.id);
+  if (R && R.bySheet.has(sid)) for (const i of R.bySheet.get(sid)) if (R.dec[i] > 0) out.push({box: R.items[i].slice(1, 5), i, m: -1});
+  it.manual.forEach((h, m) => { if (h.sheet === sid) out.push({box: h.box, i: -1, m}); });
+  return out;
+}
+function count(it, sid) {
+  const R = REVS.get(it.id); let n = 0;
+  if (R) { if (sid) { for (const i of (R.bySheet.get(sid) || [])) if (R.dec[i] > 0) n++; } else for (const v of R.dec) if (v > 0) n++; }
+  return n + it.manual.filter(h => !sid || h.sheet === sid).length;
+}
+
+/* ---------- the tally ---------- */
+function renderItems() {
+  const s = curSheet(), box = $('#items');
+  box.innerHTML = P.items.map(it => {
+    const sel = it.id === UI.sel, n = count(it), here = s ? count(it, s.sheet) : 0, R = REVS.get(it.id);
+    let sub = '', line = '';
+    if (it.status === 'queued') sub = 'Waiting for its turn';
+    else if (it.status === 'searching') { const p = it.prog || {}; sub = p.total ? `Counting, page ${fmt(p.done)} of ${fmt(p.total)}` : (p.msg || 'Starting'); line = `<div class="line"><i style="width:${p.total ? 100 * p.done / p.total : 3}%"></i></div>`; }
+    else if (it.status === 'error') sub = `<span>${esc(it.err || 'The count stopped')}</span><button class="btn sm" data-a="again">Count again</button>`;
+    else if (it.status === 'check') sub = `<span>${R ? fmt(R.n) + ' found' : 'Found'}, not checked yet</span><button class="btn sm pri" data-a="check">Check</button>`;
+    else sub = n ? (s && ready().length > 1 ? `${here} on this sheet` : 'Checked') : 'None counted';
+    const b = (a, icon, tip, cls) => `<button class="ib ${cls || ''}" data-a="${a}" title="${tip}">${ic(icon, 16)}</button>`;
+    const acts = !sel ? '' : `<div class="acts">${['check', 'done'].includes(it.status) ? b('check', 'list', it.confirmed ? 'Check again' : 'Check what was found') + b('hand', 'hand', 'Add one by hand') + b('rename', 'pencil', 'Rename') : ''}${it.status === 'searching' ? b('stop', 'stop', 'Stop counting') : ''}${b('del', 'trash', 'Delete this item', 'warn')}</div>`;
+    return `<div class="it ${sel ? 'sel' : ''}" data-id="${it.id}"><div class="top"><i class="sw" style="--hl:${it.color[0]}"></i><div class="name">${esc(it.name)}</div><b class="n ${it.confirmed ? '' : 'maybe'}">${['queued', 'searching', 'error'].includes(it.status) && !n ? '' : fmt(n)}</b></div><div class="sub">${sub}</div>${line}${acts}</div>`;
+  }).join('') || `<div id="blank">${ready().length ? 'Press Count a symbol, then drag a box around one on the drawing. It gets counted on every sheet.' : 'Add your drawings, then count your first symbol.'}</div>`;
+  $('#newItem').disabled = !ready().length || UI.mode !== 'idle';
+  const tot = P.items.reduce((a, it) => a + count(it), 0);
+  $('#foot').textContent = P.items.length ? `${fmt(tot)} counted` : '';
+  $('#qtyBtn').disabled = !P.items.length;
+}
+$('#items').onclick = e => {
+  const row = e.target.closest('.it'); if (!row) return; const it = item(row.dataset.id), a = e.target.closest('[data-a]');
+  if (e.target.closest('input')) return;
+  if (!a) { UI.sel = UI.sel === it.id ? null : it.id; renderItems(); draw(); return; }
+  const act = a.dataset.a;
+  if (act === 'check') return openCheck(it.id);
+  if (act === 'hand') { UI.sel = it.id; return setMode('hand', it.id); }
+  if (act === 'again') { it.status = 'queued'; it.err = null; it.job = null; it.confirmed = false; REVS.delete(it.id); renderItems(); draw(); save(); return; }
+  if (act === 'stop') { if (it.job) api('/api/cancel', {id: it.job}).catch(() => {}); return; }
+  if (act === 'del') {
+    if (!a.dataset.sure) { a.dataset.sure = '1'; a.title = 'Click again to delete'; a.style.background = 'var(--danger)'; a.style.color = '#fff'; return; }
+    if (it.status === 'searching' && it.job) api('/api/cancel', {id: it.job}).catch(() => {});
+    P.items = P.items.filter(x => x !== it); REVS.delete(it.id); if (UI.sel === it.id) UI.sel = null; renderItems(); renderSheets(); draw(); save(); return;
+  }
+  if (act === 'rename') {
+    const span = row.querySelector('.name'); span.innerHTML = `<input type="text" value="${esc(it.name)}">`; const inp = span.querySelector('input'); inp.focus(); inp.select();
+    const done = () => { it.name = inp.value.trim() || it.name; renderItems(); save(); };
+    inp.onblur = done; inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') inp.blur(); if (ev.key === 'Escape') { inp.value = it.name; inp.blur(); } };
+  }
+};
+
+/* ---------- drawings ---------- */
+async function openOne(s) {
+  try { const m = await api('/api/open', {path: s.path, page: s.page}); Object.assign(s, m, {state: 'ready'}); }
+  catch (e) { s.state = 'error'; s.err = e.message; }
+  renderSheets(); renderItems(); save();
+  if (UI.cur < 0 && s.state === 'ready') showSheet(P.sheets.indexOf(s));
+}
+async function addSheets(list) {
+  const fresh = [];
+  for (const it of list) { if (P.sheets.some(s => s.path === it.path && s.page === (it.page || 1))) continue; const s = {path: it.path, page: it.page || 1, display: it.display || null, state: 'loading'}; P.sheets.push(s); fresh.push(s); }
+  renderSheets();
+  let k = 0; const worker = async () => { while (k < fresh.length) await openOne(fresh[k++]); };
+  await Promise.all([worker(), worker(), worker()]);               // three pages are drawn at a time
+}
+async function ensureImg(sid) {
+  if (IMGS.has(sid)) { const v = IMGS.get(sid); IMGS.delete(sid); IMGS.set(sid, v); return v; }
+  const img = await loadImg('/img/' + sid + '.png'); IMGS.set(sid, img);
+  for (const k of [...IMGS.keys()]) { if (IMGS.size <= 4) break; if (k !== sid && !(UI.draft && UI.draft.sheet === k)) IMGS.delete(k); }   // a full sheet is a big picture: keep few
+  return img;
+}
+async function showSheet(i, box) {
+  const s = P.sheets[i]; if (!s || s.state !== 'ready') return;
+  $('#busy').classList.add('on');
+  try { await ensureImg(s.sheet); } catch (e) { $('#busy').classList.remove('on'); return; }
+  $('#busy').classList.remove('on');
+  UI.cur = i; BASE.key = ''; closePops(); if (box) zoomTo(box); else fit(); renderSheets(); renderItems(); save();
+}
+function renderSheets() {
+  const n = P.sheets.length, s = curSheet(), busy = P.sheets.filter(x => x.state === 'loading').length;
+  $('#empty').style.display = n ? 'none' : ''; $('#pager').classList.toggle('on', n > 0); $('#zoom').classList.toggle('on', !!s);
+  $('#drawTxt').textContent = n ? plural(n, 'sheet') + (busy ? `, ${busy} being drawn` : '') : 'No drawings yet';
+  $('#pgName').innerHTML = s ? `<span>${esc(label(s))}</span><em>${UI.cur + 1} of ${n}</em>` : n ? '<span>Drawing the first sheet</span>' : '';
+  $('#pgPrev').disabled = UI.cur <= 0; $('#pgNext').disabled = UI.cur < 0 || UI.cur >= n - 1;
+  $('#sheetPop').innerHTML = P.sheets.map((x, i) => {
+    const k = x.state === 'ready' ? P.items.reduce((a, it) => a + count(it, x.sheet), 0) : 0;
+    return `<div class="sh ${i === UI.cur ? 'cur' : ''}" data-i="${i}">${x.state === 'ready' ? `<img src="/thumb/${x.sheet}.jpg" alt="">` : '<img alt="">'}<span class="nm">${esc(x.state === 'ready' ? label(x) : x.state === 'error' ? x.err : 'Being drawn')}<small>Sheet ${i + 1}${k ? ', ' + fmt(k) + ' counted' : ''}</small></span><button class="ib" data-del="${i}" title="Remove this sheet">${ic('x', 15)}</button></div>`;
+  }).join('') + `<div class="foot"><button class="btn sm ghost" id="addMore">${ic('plus', 14)}Add drawings</button></div>`;
+}
+$('#pgPrev').onclick = () => showSheet(UI.cur - 1); $('#pgNext').onclick = () => showSheet(UI.cur + 1);
+$('#drawTxt').onclick = e => { if (P.sheets.length) $('#pgName').click(); e.stopPropagation(); };
+$('#pgName').onclick = e => { e.stopPropagation(); const p = $('#sheetPop'), on = !p.classList.contains('on'); closePops(); p.classList.toggle('on', on); };
+$('#sheetPop').onclick = e => {
+  e.stopPropagation();
+  if (e.target.closest('#addMore')) { closePops(); return openModal(); }
+  const del = e.target.closest('[data-del]');
+  if (del) { const i = +del.dataset.del, x = P.sheets[i]; P.sheets.splice(i, 1); if (x.sheet) for (const it of P.items) it.manual = it.manual.filter(h => h.sheet !== x.sheet); if (UI.cur === i) UI.cur = -1; else if (UI.cur > i) UI.cur--; renderSheets(); renderItems(); save(); if (UI.cur < 0) { const f = P.sheets.findIndex(q => q.state === 'ready'); if (f >= 0) showSheet(f); else draw(); } return; }
+  const row = e.target.closest('.sh'); if (row) showSheet(+row.dataset.i);
+};
+
+/* the window for adding drawings: files on this computer, several at once */
+const SEL = new Map(), UP = new Map();                           // chosen files; and, for dropped files, the name each one had
+async function browse(dir) {
+  try {
+    const d = await api('/api/ls?dir=' + encodeURIComponent(dir || ''));
+    $('#path').value = d.dir; $('#up').dataset.d = d.parent;
+    $('#files').innerHTML = (d.dirs.map(n => `<div data-dir="${esc(n)}">${ic('folder', 16)}<span class="g">${esc(n)}</span></div>`).join('') + d.files.map(f => `<div data-file="${esc(f.name)}" class="${SEL.has(d.dir + '/' + f.name) ? 'pick' : ''}">${ic('file', 16)}<span class="g">${esc(f.name)}</span><small>${f.mb} MB</small></div>`).join('')) || '<div class="muted">Nothing here.</div>';
+  } catch (e) { $('#files').innerHTML = `<div>${esc(e.message)}</div>`; }
+  selNote();
+}
+function selNote() { $('#selNote').textContent = SEL.size ? plural(SEL.size, 'file') + ' selected' : 'Click the files you want.'; $('#addSel').disabled = !SEL.size; $('#addSel').textContent = SEL.size ? 'Add ' + plural(SEL.size, 'file') : 'Add'; }
+function openModal() { SEL.clear(); $('#pagesStep').style.display = 'none'; $('#files').style.display = ''; $('#modal').classList.add('on'); browse($('#path').value || ''); }
+$('#addFirst').onclick = $('#addMore2').onclick = openModal; $('#mClose').onclick = () => $('#modal').classList.remove('on');
+const goPath = () => { const p = $('#path').value.trim(); if (/\.(pdf|png|jpe?g|tiff?|bmp)$/i.test(p)) { SEL.set(p, p.split('/').pop()); selNote(); addSelected(); } else browse(p); };
+$('#goDir').onclick = goPath; $('#path').onkeydown = e => { if (e.key === 'Enter') goPath(); };
+$('#up').onclick = e => browse(e.currentTarget.dataset.d);
+document.querySelectorAll('#modal .q').forEach(b => b.onclick = () => browse(b.dataset.d ? '~/' + b.dataset.d : '~'));
+$('#files').onclick = e => {
+  const d = e.target.closest('[data-dir],[data-file]'); if (!d) return; const base = $('#path').value.replace(/\/$/, '');
+  if (d.dataset.dir) return browse(base + '/' + d.dataset.dir);
+  const p = base + '/' + d.dataset.file; if (SEL.has(p)) SEL.delete(p); else SEL.set(p, d.dataset.file); d.classList.toggle('pick', SEL.has(p)); selNote();
+};
+$('#selAll').onclick = () => { const base = $('#path').value.replace(/\/$/, ''); document.querySelectorAll('#files [data-file]').forEach(d => { SEL.set(base + '/' + d.dataset.file, d.dataset.file); d.classList.add('pick'); }); selNote(); };
+function parsePages(text, n) {                                    // "all", "3", "1-4, 7" -> page numbers
+  if (/^\s*all\s*$/i.test(text)) return Array.from({length: n}, (_, i) => i + 1);
+  const out = new Set();
+  for (const part of text.split(',')) { const m = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/); if (!m) continue; const a = +m[1], b = m[2] ? +m[2] : a; for (let k = Math.min(a, b); k <= Math.max(a, b); k++) if (k >= 1 && k <= n) out.add(k); }
+  return [...out].sort((a, b) => a - b);
+}
+async function addSelected() {
+  const paths = [...SEL.keys()], multi = [], list = [];
+  $('#addSel').disabled = true;
+  for (const p of paths) {
+    let n = 1; if (/\.pdf$/i.test(p)) { try { n = (await api('/api/pdfinfo?path=' + encodeURIComponent(p))).pages; } catch (e) { n = 1; } }
+    if (n > 1) multi.push({p, n}); else list.push({path: p, page: 1, display: UP.get(p)});
+  }
+  if (!multi.length) { $('#modal').classList.remove('on'); return addSheets(list); }
+  $('#files').style.display = 'none'; const st = $('#pagesStep'); st.style.display = '';
+  st.innerHTML = '<div><b>Which pages?</b> <span class="muted">Type "all", or pages like 1-4, 7.</span></div>' + multi.map((m, i) => `<div><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.p.split('/').pop())}</span><span class="muted">${m.n} pages</span><input class="field" type="text" data-i="${i}" value="${m.n <= 40 ? 'all' : '1-40'}"></div>`).join('') + '<div><button class="btn pri" id="pagesOk">Add these pages</button></div>';
+  $('#pagesOk').onclick = () => { multi.forEach((m, i) => { for (const k of parsePages(st.querySelector(`input[data-i="${i}"]`).value, m.n)) list.push({path: m.p, page: k, display: UP.get(m.p)}); }); $('#modal').classList.remove('on'); addSheets(list); };
+}
+$('#addSel').onclick = addSelected; $('#upBtn').onclick = () => $('#upFile').click();
+async function uploadFiles(files) {
+  SEL.clear();
+  for (const file of files) { try { const r = await fetch('/api/upload?name=' + encodeURIComponent(file.name), {method: 'POST', body: file}); const j = await r.json(); if (j.error) throw new Error(j.error); SEL.set(j.path, file.name); UP.set(j.path, file.name); } catch (e) {} }
+  if (SEL.size) { $('#modal').classList.add('on'); $('#files').style.display = 'none'; await addSelected(); }
+}
+$('#upFile').onchange = e => { if (e.target.files.length) uploadFiles([...e.target.files]); e.target.value = ''; };
+/* drop files anywhere on the window: a clear target shows while they are dragged */
+let dragN = 0;
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragN++; $('#drop').classList.add('on'); });
+window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragN = Math.max(0, dragN - 1); if (!dragN) $('#drop').classList.remove('on'); });
+window.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dragN = 0; $('#drop').classList.remove('on'); const ok = [...e.dataTransfer.files].filter(f => /\.(pdf|png|jpe?g|tiff?|bmp)$/i.test(f.name)); if (ok.length) uploadFiles(ok); });
+
+/* ---------- the drawing on screen ---------- */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+function fit() { const s = curSheet(); if (!s) return draw(); const L = LEFT(), w = cv.clientWidth - L, h = cv.clientHeight - 64, k = Math.min((w - 48) / s.w, (h - 32) / s.h); UI.view = {s: k, ox: L + (w - s.w * k) / 2, oy: (h - s.h * k) / 2 + 4}; draw(); }
+const toSheet = (cx, cy) => [(cx - UI.view.ox) / UI.view.s, (cy - UI.view.oy) / UI.view.s];
+function zoomTo(box) { const L = LEFT(), w = cv.clientWidth - L, h = cv.clientHeight, bw = box[2] - box[0], bh = box[3] - box[1], s = Math.min(w / (bw * 7), h / (bh * 7), 8); UI.view = {s, ox: L + w / 2 - (box[0] + bw / 2) * s, oy: h / 2 - (box[1] + bh / 2) * s}; draw(); }
+function zoomBy(f) { const v = UI.view, cx = LEFT() + (cv.clientWidth - LEFT()) / 2, cy = cv.clientHeight / 2, s = Math.max(0.01, Math.min(40, v.s * f)); v.ox = cx - (cx - v.ox) * s / v.s; v.oy = cy - (cy - v.oy) * s / v.s; v.s = s; draw(); }
+$('#zIn').onclick = () => zoomBy(1.3); $('#zOut').onclick = () => zoomBy(1 / 1.3); $('#zFit').onclick = fit;
+const BASE = {c: null, key: ''};
+function baseLayer(W, H, dpr, sh) {
+  const v = UI.view, bg = css('--bg'), key = [sh.sheet, v.s, v.ox, v.oy, W, H, dpr, bg].join('|');
+  if (BASE.c && BASE.key === key) return BASE.c;
+  const c = BASE.c || (BASE.c = document.createElement('canvas')), img = IMGS.get(sh.sheet);
+  c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+  const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.save(); x.shadowColor = css('--sheet-shadow'); x.shadowBlur = 28 * dpr; x.shadowOffsetY = 6 * dpr; x.fillStyle = '#fff'; x.fillRect(v.ox, v.oy, sh.w * v.s, sh.h * v.s); x.restore();   // the sheet lies on the desk
+  if (!img) { BASE.key = ''; return c; }
+  // only the part of the sheet that is on screen: one huge scaled drawImage can come out blank in the browser
+  const sx = Math.max(0, -v.ox / v.s), sy = Math.max(0, -v.oy / v.s), ex = Math.min(img.width, (W - v.ox) / v.s), ey = Math.min(img.height, (H - v.oy) / v.s);
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  if (ex > sx && ey > sy) x.drawImage(img, sx, sy, ex - sx, ey - sy, v.ox + sx * v.s, v.oy + sy * v.s, (ex - sx) * v.s, (ey - sy) * v.s);
+  BASE.key = key; return c;
+}
+const grow = b => { const p = 0.14 * Math.max(b[2] - b[0], b[3] - b[1]); return [b[0] - p, b[1] - p, b[2] + p, b[3] + p]; };
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = css('--bg'); ctx.fillRect(0, 0, cv.width, cv.height);
+  const sh = curSheet(); if (!sh) return;
+  const v = UI.view, px = 1 / v.s;
+  ctx.drawImage(baseLayer(W, H, dpr, sh), 0, 0);
+  ctx.setTransform(dpr * v.s, 0, 0, dpr * v.s, dpr * v.ox, dpr * v.oy);
+  for (const it of P.items) {                                    // every counted symbol is highlighted: the paper takes the colour, the ink stays black
+    const ms = marks(it, sh.sheet); if (!ms.length) continue;
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = it.color[0];
+    for (const m of ms) { const b = grow(m.box); ctx.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); }
+    ctx.globalCompositeOperation = 'source-over';
+    if (it.id === UI.sel || !it.confirmed) { ctx.strokeStyle = it.color[1]; ctx.lineWidth = (it.id === UI.sel ? 2 : 1.2) * px; ctx.setLineDash(it.confirmed ? [] : [5 * px, 3 * px]); for (const m of ms) { const b = grow(m.box); ctx.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); } ctx.setLineDash([]); }
+  }
+  const e = UI.draft, INK = '#1c1c21';
+  if (e && e.sheet === sh.sheet) {
+    ctx.save(); ctx.translate(e.cx, e.cy); ctx.rotate(rad(e.angle)); ctx.fillStyle = 'rgba(252,213,53,.22)'; ctx.fillRect(-e.w / 2, -e.h / 2, e.w, e.h); ctx.strokeStyle = INK; ctx.lineWidth = 1.8 * px; ctx.strokeRect(-e.w / 2, -e.h / 2, e.w, e.h); ctx.restore();
+    const r = 4.5 * px, [rx, ry] = handlePos(e, 'rot'), [tx, ty] = exToWorld(e, 0, -e.h / 2), small = Math.min(e.w, e.h) * v.s < 46;
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.5 * px; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(rx, ry); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(rx, ry, r * 1.15, 0, 7); ctx.fill(); ctx.stroke();
+    for (const d of HANDLES) { if (small && (!d[1] || !d[2])) continue; const [hx, hy] = handlePos(e, d[0]), q = small ? r * 0.75 : r; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, q, 0, 7); ctx.fill(); ctx.stroke(); }   // a small box keeps only its corner handles
+  }
+  if (UI.drag) { const b = UI.drag.box; ctx.fillStyle = 'rgba(252,213,53,.22)'; ctx.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); ctx.strokeStyle = INK; ctx.lineWidth = 1.8 * px; ctx.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); }
+  $('#zoomV').textContent = Math.round(v.s * 100) + '%';
+  placeNamer();
+}
+new ResizeObserver(() => draw()).observe($('#stage'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { BASE.key = ''; draw(); } });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!curSheet()) return; closePops(); const cx = e.clientX, cy = e.clientY, f = e.deltaY < 0 ? 1.2 : 1 / 1.2, v = UI.view, s = Math.max(0.01, Math.min(40, v.s * f)); v.ox = cx - (cx - v.ox) * s / v.s; v.oy = cy - (cy - v.oy) * s / v.s; v.s = s; draw(); }, {passive: false});
+function hitMark(x, y) {
+  const sh = curSheet(); let hit = null, area = 1e18;
+  for (const it of P.items) for (const m of marks(it, sh.sheet)) { const b = grow(m.box); if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) { const a = (b[2] - b[0]) * (b[3] - b[1]); if (a < area) { area = a; hit = {it, m}; } } }
+  return hit;
+}
+
+/* ---------- what the mouse does on the drawing: move it, box a symbol, add a mark by hand, take a mark off ---------- */
+function setMode(m, id) {
+  UI.mode = m; UI.hand = m === 'hand' ? id : null; if (m !== 'name') { UI.draft = null; $('#namer').classList.remove('on'); }
+  const it = id && item(id), b = $('#banner');
+  b.classList.toggle('on', m === 'box' || m === 'hand');
+  $('#banText').innerHTML = m === 'box' ? 'Drag a box around one symbol' : m === 'hand' ? `Click each <b style="--hl:${it.color[0]}">${esc(it.name)}</b> the count missed` : '';
+  $('#banNo').textContent = m === 'hand' ? 'Done' : 'Cancel';
+  cv.style.cursor = m === 'box' || m === 'hand' ? 'crosshair' : ''; closePops(); renderItems(); draw();
+}
+$('#newItem').onclick = () => setMode('box'); $('#banNo').onclick = () => setMode('idle');
+cv.addEventListener('mousedown', e => {
+  if (!curSheet()) return; const [x, y] = toSheet(e.clientX, e.clientY);
+  if (e.button === 0 && !UI.space && UI.mode === 'box') { UI.drag = {x, y, box: [x, y, x, y]}; return; }
+  if (e.button === 0 && !UI.space && UI.mode === 'name' && startEdit(x, y)) return;
+  UI.pan = {x: e.clientX, y: e.clientY, ox: UI.view.ox, oy: UI.view.oy, moved: false, sx: x, sy: y}; cv.style.cursor = 'grabbing';
+});
+window.addEventListener('mousemove', e => {
+  const cx = e.clientX, cy = e.clientY;
+  if (UI.pan) { if (Math.abs(cx - UI.pan.x) + Math.abs(cy - UI.pan.y) > 3) { UI.pan.moved = true; closePops(); } UI.view.ox = UI.pan.ox + cx - UI.pan.x; UI.view.oy = UI.pan.oy + cy - UI.pan.y; draw(); return; }
+  if (UI.editing) { const [x, y] = toSheet(cx, cy); applyEdit(x, y, e.shiftKey); return; }
+  if (UI.drag) { const [x, y] = toSheet(cx, cy), d = UI.drag; d.box = [Math.min(d.x, x), Math.min(d.y, y), Math.max(d.x, x), Math.max(d.y, y)]; draw(); return; }
+  if (e.target !== cv || !curSheet() || UI.mode !== 'idle') return hideTip();
+  const [x, y] = toSheet(cx, cy), h = hitMark(x, y); if (h) showTip(e, h.it.name); else hideTip();
+});
+window.addEventListener('mouseup', e => {
+  if (UI.pan) { const p = UI.pan; UI.pan = null; cv.style.cursor = UI.mode === 'box' || UI.mode === 'hand' ? 'crosshair' : ''; if (!p.moved && e.button === 0) clickAt(p.sx, p.sy, e); return; }
+  if (UI.editing) return endEdit();
+  if (!UI.drag) return; const b = UI.drag.box; UI.drag = null;
+  if (b[2] - b[0] < 6 || b[3] - b[1] < 6) return draw();
+  const s = curSheet(), c = b.map(v => Math.round(v * 10) / 10);
+  UI.draft = {sheet: s.sheet, cx: (c[0] + c[2]) / 2, cy: (c[1] + c[3]) / 2, w: c[2] - c[0], h: c[3] - c[1], angle: 0};
+  UI.mode = 'name'; $('#banner').classList.remove('on'); cv.style.cursor = ''; $('#nm').value = ''; $('#namer').classList.add('on'); draw(); $('#nm').focus(); estimate();
+});
+function clickAt(x, y, e) {
+  const sh = curSheet(); closePops();
+  if (UI.mode === 'hand') {                                       // one click, one more counted
+    const it = item(UI.hand), w = it.pick ? Math.max(it.pick.w, 8) : 40, h = it.pick ? Math.max(it.pick.h, 8) : 40;
+    it.manual.push({sheet: sh.sheet, box: [x - w / 2, y - h / 2, x + w / 2, y + h / 2].map(v => Math.round(v * 10) / 10)}); renderItems(); renderSheets(); draw(); save(); return;
+  }
+  if (UI.mode !== 'idle') return;
+  const hit = hitMark(x, y);
+  if (!hit) { if (UI.sel) { UI.sel = null; renderItems(); draw(); } return; }
+  UI.sel = hit.it.id; renderItems(); draw();
+  const p = $('#markPop'); p._hit = hit;
+  p.innerHTML = `<i class="sw" style="--hl:${hit.it.color[0]}"></i>${esc(hit.it.name)}<button class="btn sm">Take this one off</button>`;
+  p.classList.add('on'); p.style.left = Math.min(window.innerWidth - 280, Math.max(8, e.clientX + 10)) + 'px'; p.style.top = Math.max(8, e.clientY - 52) + 'px';
+}
+$('#markPop').onclick = e => {
+  if (!e.target.closest('.btn')) return; const {it, m} = $('#markPop')._hit;
+  if (m.m >= 0) it.manual.splice(m.m, 1); else setDec(it, [m.i], -1);
+  closePops(); renderItems(); renderSheets(); draw(); save();
+};
+document.addEventListener('click', e => { if (!e.target.closest('.pop, #gear, #pgName, canvas')) closePops(); });
+
+/* ---------- boxing the symbol: a box you can tighten, move and turn ---------- */
+const rad = a => a * Math.PI / 180, wrapA = a => ((a + 180) % 360 + 360) % 360 - 180;
+function exToWorld(e, lx, ly) { const c = Math.cos(rad(e.angle)), s = Math.sin(rad(e.angle)); return [e.cx + lx * c - ly * s, e.cy + lx * s + ly * c]; }
+function exToLocal(e, x, y) { const c = Math.cos(rad(e.angle)), s = Math.sin(rad(e.angle)), dx = x - e.cx, dy = y - e.cy; return [dx * c + dy * s, -dx * s + dy * c]; }
+function exBox(e) { const p = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => exToWorld(e, a * e.w / 2, b * e.h / 2)), xs = p.map(q => q[0]), ys = p.map(q => q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+const HANDLES = [['nw', -1, -1], ['n', 0, -1], ['ne', 1, -1], ['e', 1, 0], ['se', 1, 1], ['s', 0, 1], ['sw', -1, 1], ['w', -1, 0]];
+function handlePos(e, h) { if (h === 'rot') return exToWorld(e, 0, -e.h / 2 - 26 / UI.view.s); const d = HANDLES.find(x => x[0] === h); return exToWorld(e, d[1] * e.w / 2, d[2] * e.h / 2); }
+function startEdit(x, y) {
+  const e = UI.draft; if (!e || e.sheet !== curSheet().sheet) return false; const R = 9 / UI.view.s, small = Math.min(e.w, e.h) * UI.view.s < 46;
+  for (const h of ['rot', ...HANDLES.filter(d => !small || (d[1] && d[2])).map(d => d[0])]) { const [hx, hy] = handlePos(e, h); if (Math.hypot(x - hx, y - hy) <= R) { UI.editing = {type: h === 'rot' ? 'rotate' : 'resize', h, start: {...e}, x0: x, y0: y}; return true; } }
+  const [lx, ly] = exToLocal(e, x, y); if (Math.abs(lx) <= e.w / 2 && Math.abs(ly) <= e.h / 2) { UI.editing = {type: 'move', start: {...e}, x0: x, y0: y}; return true; }
+  return false;
+}
+function applyEdit(x, y, shift) {
+  const E = UI.editing, e = UI.draft, s = E.start;
+  if (E.type === 'move') { e.cx = s.cx + x - E.x0; e.cy = s.cy + y - E.y0; }
+  else if (E.type === 'rotate') { let a = Math.atan2(y - s.cy, x - s.cx) * 180 / Math.PI + 90; if (shift) a = Math.round(a / 5) * 5; e.angle = Math.round(wrapA(a) * 10) / 10; }
+  else {
+    const d = HANDLES.find(q => q[0] === E.h), [lx, ly] = exToLocal(s, x, y); let w = s.w, h = s.h, mx = 0, my = 0;
+    if (d[1]) { const fx = -d[1] * s.w / 2; w = Math.max(3, Math.abs(lx - fx)); mx = (lx + fx) / 2; }
+    if (d[2]) { const fy = -d[2] * s.h / 2; h = Math.max(3, Math.abs(ly - fy)); my = (ly + fy) / 2; }
+    [e.cx, e.cy] = exToWorld(s, mx, my); e.w = w; e.h = h;
+  }
+  draw();
+}
+function endEdit() { UI.editing = null; const e = UI.draft; for (const k of ['cx', 'cy', 'w', 'h']) e[k] = Math.round(e[k] * 10) / 10; draw(); estimate(); }
+function tighten() {
+  const e = UI.draft, img = IMGS.get(e.sheet); if (!img) return;
+  const f = Math.max(1, Math.max(e.w, e.h) / 700), W = Math.max(4, Math.round(e.w / f)), H = Math.max(4, Math.round(e.h / f)), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.translate(W / 2, H / 2); x.scale(1 / f, 1 / f); x.rotate(-rad(e.angle)); x.drawImage(img, -e.cx, -e.cy);
+  const d = x.getImageData(0, 0, W, H).data, lum = (px, py) => d[(py * W + px) * 4], edge = [];
+  for (let k = 0; k < W; k++) { edge.push(lum(k, 0), lum(k, H - 1)); } for (let k = 0; k < H; k++) { edge.push(lum(0, k), lum(W - 1, k)); }
+  edge.sort((a, b) => a - b); const bg = edge[Math.floor(edge.length * 0.75)], thr = bg - 40; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) if (lum(px, py) < thr) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+  if (x1 < 0) return;
+  const nw = Math.max(3, (x1 - x0 + 1) * f + 2), nh = Math.max(3, (y1 - y0 + 1) * f + 2), lx = ((x0 + x1 + 1) / 2 - W / 2) * f, ly = ((y0 + y1 + 1) / 2 - H / 2) * f;
+  const [ncx, ncy] = exToWorld(e, lx, ly); e.cx = Math.round(ncx * 10) / 10; e.cy = Math.round(ncy * 10) / 10; e.w = Math.min(e.w, Math.round(nw * 10) / 10); e.h = Math.min(e.h, Math.round(nh * 10) / 10);
+  draw(); estimate();
+}
+function placeNamer() {
+  const p = $('#namer'), e = UI.draft; if (!e || !p.classList.contains('on') || !curSheet() || e.sheet !== curSheet().sheet) return;
+  const b = exBox(e), v = UI.view, W = window.innerWidth, H = window.innerHeight, x = b[0] * v.s + v.ox, y = b[3] * v.s + v.oy + 16;
+  p.style.left = Math.max(LEFT() + 8, Math.min(W - 312, x)) + 'px'; p.style.top = (y + 160 > H ? Math.max(8, b[1] * v.s + v.oy - 176) : y) + 'px';
+}
+const body = pick => ({targets: ready().map(s => s.sheet), examples: [pick], scale: P.settings.scale, weights: P.settings.weights, keep: P.settings.keep, half: P.settings.half, once: P.settings.where === 'remote' ? false : P.settings.once, where: P.settings.where || 'local'});
+const mins = s => s < 50 ? 'under a minute' : 'about ' + Math.max(1, Math.round(s / 60)) + ' min';
+let estT = null;
+function estimate() {
+  clearTimeout(estT); const n = ready().length, go = $('#nmGo'); go.textContent = n > 1 ? `Count on all ${n} sheets` : 'Count it';
+  estT = setTimeout(async () => {
+    if (!UI.draft) return;
+    try { const r = await api('/api/estimate', body(UI.draft)), wait = P.items.filter(it => ['queued', 'searching'].includes(it.status)).length; $('#nmEst').textContent = `Takes ${mins(r.seconds)}` + (wait ? `, after ${plural(wait, 'count')} already waiting.` : '.'); go.disabled = false; }
+    catch (e) { $('#nmEst').textContent = e.message.replace(/^an example/, 'The box').replace(/example box/, 'box'); go.disabled = true; }
+  }, 300);
+}
+function startCount() {
+  if (!UI.draft || $('#nmGo').disabled) return;
+  const used = new Set(P.items.map(it => it.color[0])), col = HL.find(c => !used.has(c[0])) || HL[P.items.length % HL.length];
+  const it = {id: Math.random().toString(36).slice(2, 10), name: $('#nm').value.trim() || 'Symbol ' + (P.items.length + 1), color: col, pick: {...UI.draft}, job: null, status: 'queued', confirmed: false, manual: [], prog: null};
+  P.items.push(it); UI.sel = it.id; setMode('idle'); save();
+}
+$('#nmGo').onclick = startCount; $('#nmTight').onclick = tighten; $('#nm').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') startCount(); if (e.key === 'Escape') setMode('idle'); };
+
+/* ---------- counting: one search at a time, the others wait their turn ---------- */
+async function tick() {
+  try {
+    const run = P.items.find(it => it.status === 'searching');
+    if (run) {
+      const j = await api(`/api/job?id=${run.job}&since=1000000000`);
+      run.prog = {done: j.done, total: j.total, msg: j.status === 'loading' ? 'Getting ready' : j.status === 'reviewing' ? 'Sorting what was found' : ''};
+      if (j.status === 'error') { run.status = 'error'; run.err = j.error; save(); }
+      else if (!['queued', 'loading', 'running', 'reviewing'].includes(j.status)) {
+        if (j.review_sheets) { await loadRev(run); run.status = 'check'; run.confirmed = false; } else { run.status = 'error'; run.err = 'Stopped before a sheet was finished'; }
+        save(); renderSheets(); draw();
+      }
+      renderItems();
+    } else {
+      const q = P.items.find(it => it.status === 'queued');
+      if (q && ready().length) {
+        try { const r = await api('/api/search', body(q.pick)); q.job = r.id; q.status = 'searching'; q.prog = {msg: 'Getting ready'}; save(); }
+        catch (e) { if (!/still running/.test(e.message)) { q.status = 'error'; q.err = e.message; save(); } }
+        renderItems();
+      }
+    }
+  } catch (e) { const run = P.items.find(it => it.status === 'searching'); if (run && /unknown search/.test(e.message)) { run.status = 'error'; run.err = 'The count was interrupted'; renderItems(); save(); } }
+  setTimeout(tick, 1500);
+}
+/* what a count found, with a first judgement: the ones that look the same as the boxed symbol are ticked */
+async function loadRev(it) {
+  const r = await api('/api/review?id=' + it.job);
+  const R = {job: it.job, n: r.n, nEx: r.n_ex, items: r.items, clusters: r.clusters, targets: r.targets, cols: r.atlas ? r.atlas.cols : 40, dec: Int8Array.from(r.dec || []), bySheet: new Map(), timer: null};
+  R.rows = Math.max(1, Math.ceil((r.n + r.n_ex) / R.cols));
+  r.targets.forEach(sid => R.bySheet.set(sid, [])); r.items.forEach((x, i) => R.bySheet.get(r.targets[x[0]]).push(i));
+  REVS.set(it.id, R);
+  if (r.n && !R.dec.some(v => v !== 0)) { r.items.forEach((x, i) => { R.dec[i] = x[6] >= SAME ? 1 : -1; }); await api('/api/decisions', {id: R.job, dec: [...R.dec]}).catch(() => {}); }
+  return R;
+}
+function setDec(it, ids, v) {
+  const R = REVS.get(it.id); for (const i of ids) R.dec[i] = v;
+  clearTimeout(R.timer); R.timer = setTimeout(() => api('/api/decisions', {id: R.job, dec: [...R.dec]}).catch(() => {}), 500);
+}
+
+/* ---------- checking a count ---------- */
+const GROUPS = [['Looks the same', 'Ticked for you. Untick any that are not it.', c => c.band <= 1], ['Not sure', 'Tick the ones that are it.', c => c.band === 2 || c.band === 3], ['Looks different', '', c => c.band >= 4]];
+const sheetNo = (R, i) => { const k = P.sheets.findIndex(s => s.sheet === R.targets[R.items[i][0]]); return k >= 0 ? k + 1 : R.items[i][0] + 1; };
+const tile = (R, i, cls) => `<i class="t ${cls || ''}" data-i="${i}" style="--c:${i % R.cols};--r:${Math.floor(i / R.cols)}">${i < R.n && R.targets.length > 1 ? `<b>${sheetNo(R, i)}</b>` : ''}</i>`;
+async function openCheck(id) {
+  const it = item(id); if (!REVS.has(id)) { try { await loadRev(it); } catch (e) { return; } }
+  UI.check = id; UI.showDiff = false; UI.sel = id; setMode('idle'); $('#quant').classList.remove('on'); $('#backCk').style.display = 'none'; renderCheck(); $('#check').classList.add('on'); $('#check').scrollTop = 0;
+}
+function closeCheck() { UI.check = null; $('#check').classList.remove('on'); hidePeek(); renderItems(); renderSheets(); draw(); }
+function renderCheck() {
+  const it = item(UI.check), R = REVS.get(it.id), el = $('#check');
+  el.style.setProperty('--atlas', `url("/atlas/${R.job}.png")`); el.style.setProperty('--cols', R.cols); el.style.setProperty('--rows', R.rows); el.style.setProperty('--hl', it.color[0]); el.style.setProperty('--hd', it.color[1]);
+  const row = ids => `<div class="grp" data-ids="${ids.join(',')}"><button class="tog" data-tog><i>${ic('check', 14)}</i><div><span></span><small></small></div></button><div class="tiles">${ids.slice(0, 800).map(i => tile(R, i)).join('')}</div></div>`;
+  let h = `<div class="ohead">${R.n ? tile(R, R.n, 'pk') : ''}<div><h2><i class="sw"></i>Check ${esc(it.name)}</h2><p id="ckSum"></p></div><span class="sp"></span><button class="btn ghost" data-a="back">${ic('back', 16)}Back</button><button class="btn pri" data-a="ok" id="ckOk"></button></div><div class="obody">`;
+  if (!R.n) h += '<p class="muted" style="padding:30px 2px">Nothing was found. Box the symbol more tightly and count again, or add them by hand on the drawing.</p>';
+  GROUPS.forEach(([name, tipText, test], g) => {
+    const cls = R.clusters.filter(test); if (!cls.length) return; const n = cls.reduce((a, c) => a + c.n, 0);
+    if (g === 2) {                                               // the far ones stay folded away: one row, opened on demand
+      h += `<div class="grp-h">${name}<span>${fmt(n)}, left out</span><button class="btn sm ghost" data-a="diff">${UI.showDiff ? 'Hide' : 'Show'}</button></div>` + (UI.showDiff ? `<div class="card">${row(cls.flatMap(c => c.items))}</div>` : '');
+      return;
+    }
+    h += `<div class="grp-h">${name}<span>${tipText}</span></div><div class="card">${cls.map(c => row(c.items)).join('')}</div>`;
+  });
+  el.innerHTML = h + '</div>'; paintCheck();
+}
+function paintCheck() {
+  const it = item(UI.check), R = REVS.get(it.id), el = $('#check');
+  el.querySelectorAll('.obody .t').forEach(t => t.classList.toggle('on', R.dec[+t.dataset.i] > 0));
+  el.querySelectorAll('.grp').forEach(g => { const ids = g.dataset.ids.split(',').map(Number), k = ids.filter(i => R.dec[i] > 0).length, b = g.querySelector('.tog'); b.className = 'tog' + (k === ids.length ? ' on' : k ? ' some' : ''); b.querySelector('span').textContent = `${k} of ${ids.length}`; b.querySelector('small').textContent = 'counted'; });
+  const n = count(it), found = [...R.dec].filter(v => v > 0).length, hand = it.manual.length;
+  $('#ckSum').textContent = `${fmt(found)} of ${plural(R.n, 'symbol')} found are counted` + (hand ? `, plus ${fmt(hand)} added by hand` : '') + '. Click a picture to tick or untick it.';
+  $('#ckOk').innerHTML = `${ic('check', 16)}Confirm ${fmt(n)}`;
+}
+$('#check').addEventListener('click', e => {
+  const it = item(UI.check); if (!it) return; const R = REVS.get(it.id), a = e.target.closest('[data-a]'), tog = e.target.closest('[data-tog]'), t = e.target.closest('.obody .t');
+  if (a) {
+    if (a.dataset.a === 'back') return closeCheck();
+    if (a.dataset.a === 'ok') { it.confirmed = true; it.status = 'done'; save(); return closeCheck(); }
+    if (a.dataset.a === 'diff') { UI.showDiff = !UI.showDiff; return renderCheck(); }
+  }
+  if (tog) { const ids = tog.closest('.grp').dataset.ids.split(',').map(Number), all = ids.every(i => R.dec[i] > 0); setDec(it, ids, all ? -1 : 1); return paintCheck(); }
+  if (t) {
+    const i = +t.dataset.i;
+    if (e.altKey) { const k = P.sheets.findIndex(s => s.sheet === R.targets[R.items[i][0]]); if (k >= 0) { $('#check').classList.remove('on'); hidePeek(); const b = $('#backCk'); b.innerHTML = `${ic('back', 16)}Back to checking ${esc(it.name)}`; b.style.display = 'inline-flex'; showSheet(k, R.items[i].slice(1, 5)); } return; }
+    setDec(it, [i], R.dec[i] > 0 ? -1 : 1); paintCheck();
+  }
+});
+$('#backCk').onclick = () => { $('#backCk').style.display = 'none'; if (UI.check) { $('#check').classList.add('on'); paintCheck(); } };
+let peekT = null, peekI = -1;
+function hidePeek() { clearTimeout(peekT); peekI = -1; $('#peek').style.display = 'none'; }
+$('#check').addEventListener('mousemove', e => {                  // where a found symbol sits on its sheet
+  const t = e.target.closest && e.target.closest('.obody .t'); if (!t) return hidePeek();
+  const it = item(UI.check), R = REVS.get(it.id), i = +t.dataset.i, p = $('#peek'), W = window.innerWidth, H = window.innerHeight;
+  p.style.left = (e.clientX + 300 > W ? e.clientX - 292 : e.clientX + 18) + 'px'; p.style.top = Math.max(8, Math.min(H - 310, e.clientY - 130)) + 'px';
+  if (i === peekI) return; peekI = i; clearTimeout(peekT);
+  peekT = setTimeout(() => { const k = P.sheets.findIndex(s => s.sheet === R.targets[R.items[i][0]]); p.querySelector('img').src = `/crop/${R.job}/${i}.jpg`; $('#peekTxt').textContent = k >= 0 ? `Sheet ${k + 1}, ${label(P.sheets[k])}` : ''; p.style.display = 'block'; }, 380);
+});
+$('#check').addEventListener('mouseleave', hidePeek); $('#check').addEventListener('scroll', hidePeek);
+
+/* ---------- the quantities: items by sheet, and the files to hand over ---------- */
+function openQuant() {
+  const sh = ready(), el = $('#quant'), open = P.items.filter(it => !it.confirmed && ['check', 'done'].includes(it.status)).length, busy = P.items.filter(it => ['queued', 'searching'].includes(it.status)).length;
+  setMode('idle'); $('#check').classList.remove('on'); UI.check = null;
+  el.innerHTML = `<div class="ohead"><div><h2>Quantities</h2><p>${open || busy ? (open ? plural(open, 'item') + ' not confirmed yet, shown in grey. ' : '') + (busy ? plural(busy, 'count') + ' still running.' : '') : 'Every item is confirmed.'}</p></div><span class="sp"></span><button class="btn ghost" data-a="back">${ic('back', 16)}Back</button><button class="btn pri" data-a="exp">${ic('download', 16)}Save drawings and quantities</button></div>
+    <div class="obody"><div class="card" style="margin-top:16px;overflow-x:auto"><table class="q"><tr><th>Item</th>${sh.map((s, i) => `<th title="${esc(label(s))}">${sh.length > 7 ? 'Sheet ' + (i + 1) : esc(label(s).slice(0, 24))}</th>`).join('')}<th>Total</th></tr>
+    ${P.items.map(it => `<tr><td><div><i class="sw" style="--hl:${it.color[0]}"></i>${esc(it.name)}</div></td>${sh.map(s => { const n = count(it, s.sheet); return `<td class="${n ? '' : 'z'}">${n}</td>`; }).join('')}<td class="tot" style="${it.confirmed ? '' : 'color:var(--faint)'}">${fmt(count(it))}</td></tr>`).join('')}</table></div><div id="expOut"></div></div>`;
+  el.classList.add('on');
+}
+$('#qtyBtn').onclick = openQuant;
+$('#quant').addEventListener('click', async e => {
+  const a = e.target.closest('[data-a]'); if (!a) return;
+  if (a.dataset.a === 'back') return $('#quant').classList.remove('on');
+  if (a.dataset.a === 'show') return api('/api/reveal', {id: a.dataset.id}).catch(() => {});
+  if (a.dataset.a === 'exp') {
+    const sh = ready(), out = $('#expOut'); a.disabled = true; out.textContent = 'Marking up every sheet';
+    try {
+      const r = await api('/api/export_takeoff', {sheets: sh.map(s => s.sheet), items: P.items.map(it => ({name: it.name, color: rgb(it.color[0]),
+        marks: sh.flatMap((s, k) => marks(it, s.sheet).map(m => [k, ...m.box, m.m >= 0 ? 'hand' : 'found']))}))});
+      out.innerHTML = `<span>Saved.</span><a class="btn sm" href="/export/${r.id}/all_sheets.pdf" target="_blank">${ic('file', 14)}Marked-up drawings</a><a class="btn sm" href="/export/${r.id}/quantities.csv" target="_blank">${ic('table', 14)}Quantities</a><a class="btn sm" href="/export/${r.id}/marks.csv" target="_blank">${ic('list', 14)}Every mark</a><button class="btn sm ghost" data-a="show" data-id="${r.id}">${ic('folder', 14)}Show the folder</button>`;
+    } catch (err) { out.textContent = err.message; }
+    a.disabled = false;
+  }
+});
+
+/* ---------- the list slides away; settings sit behind one button ---------- */
+function panel(open) { document.body.classList.toggle('shut', !open); try { localStorage.setItem('takeoff_panel', open ? '1' : '0'); } catch (e) {} placeNamer(); }
+$('#hide').onclick = () => panel(false); $('#show').onclick = () => panel(true);
+$('#gear').onclick = e => { e.stopPropagation(); const p = $('#gearPop'), on = !p.classList.contains('on'); closePops(); p.classList.toggle('on', on); };
+function theme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('takeoff_theme', t); } catch (e) {} document.querySelectorAll('#sTheme button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); BASE.key = ''; draw(); }
+$('#sTheme').onclick = e => { const b = e.target.closest('[data-t]'); if (b) theme(b.dataset.t); };
+$('#sNew').onclick = e => {                                       // clears the drawings and the items of this takeoff (the files themselves are not touched)
+  const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Click again: drawings and items are cleared'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Start a new takeoff'; }, 4000); return; }
+  delete b.dataset.sure; b.textContent = 'Start a new takeoff';
+  for (const it of P.items) if (it.status === 'searching' && it.job) api('/api/cancel', {id: it.job}).catch(() => {});
+  P.sheets = []; P.items = []; REVS.clear(); UI.cur = -1; UI.sel = null; UI.check = null; setMode('idle'); $('#check').classList.remove('on'); $('#quant').classList.remove('on'); closePops(); renderSheets(); renderItems(); draw(); save();
+};
+function bindSettings() {
+  const S = P.settings; if (!['local', 'remote'].includes(S.where)) S.where = 'local'; $('#sWhere').value = S.where;
+  const warm = () => { if (S.where === 'remote') fetch('/api/warm', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => {}); };
+  warm(); setInterval(warm, 10 * 60 * 1000);   /* rented GPU only: keeps one GPU ready while this page is open (it stops 15 min after the page closes) */
+  $('#sWeights').value = S.weights; $('#sScale').value = S.scale; $('#sKeep').value = S.keep; $('#sHalf').checked = S.half; $('#sOnce').checked = S.once;
+  $('#gearPop').onchange = () => { const was = S.where; S.where = $('#sWhere').value; if (S.where !== was) warm(); S.weights = $('#sWeights').value; S.scale = $('#sScale').value; S.keep = Math.max(0.05, Math.min(0.95, +$('#sKeep').value || 0.3)); S.half = $('#sHalf').checked; S.once = $('#sOnce').checked; save(); };
+}
+window.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === '\\') return panel(document.body.classList.contains('shut'));
+  if (e.key === 'Escape') { if ($('#modal').classList.contains('on')) return $('#modal').classList.remove('on'); if ($('#quant').classList.contains('on')) return $('#quant').classList.remove('on'); if (UI.check && $('#check').classList.contains('on')) return closeCheck(); closePops(); if (UI.mode !== 'idle') setMode('idle'); return; }
+  if ($('#check').classList.contains('on') || $('#quant').classList.contains('on')) { if (e.key === 'Enter' && UI.check) $('#ckOk').click(); return; }
+  if (e.key === ' ') { UI.space = true; e.preventDefault(); return; }
+  if (UI.mode === 'name' && UI.draft) {
+    const d = UI.draft, st = e.shiftKey ? 10 : 1; let hit = true;
+    if (e.key === 'ArrowLeft') d.cx -= st; else if (e.key === 'ArrowRight') d.cx += st; else if (e.key === 'ArrowUp') d.cy -= st; else if (e.key === 'ArrowDown') d.cy += st; else hit = false;
+    if (hit) { e.preventDefault(); draw(); estimate(); } return;
+  }
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); showSheet(UI.cur + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); showSheet(UI.cur - 1); }
+  if (e.key === 'f') fit();
+});
+window.addEventListener('keyup', e => { if (e.key === ' ') UI.space = false; });
+
+/* ---------- start: bring back the takeoff ---------- */
+(async () => {
+  let t = 'light'; try { t = localStorage.getItem('takeoff_theme') || 'light'; if (localStorage.getItem('takeoff_panel') === '0') panel(false); } catch (e) {} theme(t);
+  try { const w = await api('/api/weights'); $('#sWeights').innerHTML = w.map(x => `<option value="${x.key}" ${x.ok ? '' : 'disabled'}>${esc(x.name)}</option>`).join(''); } catch (e) {}
+  let saved = {}; if (!SCRATCH) { try { saved = await api('/api/project'); } catch (e) {} }
+  Object.assign(P.settings, saved.settings || {}); bindSettings();
+  P.items = (saved.items || []).map(it => ({prog: null, manual: [], ...it}));
+  renderItems(); renderSheets();
+  if (saved.sheets && saved.sheets.length) { $('#path').value = saved.sheets[0].path.replace(/\/[^/]*$/, ''); await addSheets(saved.sheets); const want = P.sheets[saved.cur] && P.sheets[saved.cur].state === 'ready' ? saved.cur : P.sheets.findIndex(s => s.state === 'ready'); if (want >= 0 && want !== UI.cur) await showSheet(want); }
+  for (const it of P.items) if (it.job && ['check', 'done'].includes(it.status)) { try { await loadRev(it); } catch (e) { it.status = 'error'; it.err = 'Its results are no longer on this computer'; } }
+  renderItems(); renderSheets(); draw(); tick();
+})();
+</script>
+</body>
+</html>

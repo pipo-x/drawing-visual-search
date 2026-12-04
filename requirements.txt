@@ -1,0 +1,16 @@
+# The app (app/), the pair network (pairnet/) and the benchmark scripts (eval/).
+# Also needed, outside pip: the poppler tools `pdftoppm` and `pdfinfo` (to open PDF sheets), and the SAM 3
+# checkpoint `sam3.pt`, which is NOT installed by any of these packages (see the README).
+ultralytics==8.4.182   # loads and runs SAM 3; the version every result here was produced with (AGPL-3.0)
+torch>=2.7             # run with 2.7.0 (CUDA) and 2.14.1 (Apple MPS)
+torchvision>=0.22
+timm>=1.0
+ftfy
+regex
+clip @ git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40   # the text tokenizer the SAM 3 builder imports
+numpy>=2.0
+opencv-python>=4.9
+scipy>=1.11
+pillow>=10.1
+# Optional, only for the search on a rented GPU (it can live in another environment, see the README):
+# modal

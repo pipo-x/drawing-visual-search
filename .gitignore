@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+
+# SAM 3 checkpoints are never committed (3.4 GB, under their own licence)
+weights/*.pt
+
+# everything the app writes: rendered sheets, uploads, searches, exports
+app/work/
+
+# datasets, training crops and benchmark runs
+pairnet/data/
+pairnet/cache/
+eval/bench/
+eval/runs/
